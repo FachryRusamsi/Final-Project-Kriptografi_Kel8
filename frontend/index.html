@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CurveSeal — ECC Hybrid Cryptography Workbench</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">E(F<sub>p</sub>)</div>
+        <div>
+          <h1>CurveSeal <span class="version-pill">v1.0</span></h1>
+          <p class="subtitle">Final Project Kriptografi · Hybrid ECC Workbench (ECDH + HKDF + AES-256-GCM + ECDSA/Ed25519)</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="suite-switcher" role="group" aria-label="Pilih Curve Suite">
+          <label for="global-suite-select" class="control-label">Curve Suite</label>
+          <select id="global-suite-select" class="select-input">
+            <option value="P-256" selected>NIST P-256 (secp256r1 · ECDH + ECDSA)</option>
+            <option value="CURVE25519">Curve25519 (X25519 + Ed25519)</option>
+          </select>
+        </div>
+        <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">OpenAPI /docs ↗</a>
+      </div>
+    </div>
+
+    <nav class="tab-bar" role="tablist">
+      <div class="tab-bar-inner">
+        <button class="tab-btn active" data-tab="protocol" role="tab" aria-selected="true">
+          <span class="tab-num">01</span> Protokol &amp; Enkripsi
+        </button>
+        <button class="tab-btn" data-tab="security" role="tab" aria-selected="false">
+          <span class="tab-num">02</span> Simulasi Keamanan (Tamper Lab)
+        </button>
+        <button class="tab-btn" data-tab="benchmark" role="tab" aria-selected="false">
+          <span class="tab-num">03</span> Benchmark &amp; ECC vs RSA
+        </button>
+        <button class="tab-btn" data-tab="education" role="tab" aria-selected="false">
+          <span class="tab-num">04</span> Mekanisme Kurva Eliptik
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Toast / Status Banner -->
+    <div id="status-banner" class="status-banner hidden" role="status"></div>
+
+    <!-- ================================================================== -->
+    <!-- TAB 1: PROTOKOL & ENKRIPSI (END-TO-END DEMO)                       -->
+    <!-- ================================================================== -->
+    <section id="tab-protocol" class="tab-panel active">
+      <!-- Protocol Architecture Strip -->
+      <div class="pipeline-strip">
+        <div class="pipeline-step">
+          <span class="step-tag">1. Key Gen</span>
+          <strong>ECDH &amp; Signing Keys</strong>
+          <small id="pipe-curve-name">secp256r1 (256-bit)</small>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step">
+          <span class="step-tag">2. Ephemeral ECDH</span>
+          <strong>Shared Secret S</strong>
+          <small>S = d<sub>e</sub> · Q<sub>Bob</sub></small>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step">
+          <span class="step-tag">3. HKDF-SHA256</span>
+          <strong>Session Key K<sub>AES</sub></strong>
+          <small>Salt 128-bit + Context</small>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step">
+          <span class="step-tag">4. AES-256-GCM</span>
+          <strong>Ciphertext + Tag</strong>
+          <small>Nonce 96-bit + AAD</small>
+        </div>
+        <div class="pipeline-arrow">→</div>
+        <div class="pipeline-step">
+          <span class="step-tag">5. Encrypt-then-Sign</span>
+          <strong id="pipe-sig-name">ECDSA-SHA256</strong>
+          <small>Autentikasi &amp; Integritas</small>
+        </div>
+      </div>
+
+      <!-- STEP A: Keypairs -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Langkah A · Manajemen Identitas &amp; Inspeksi Kunci ECC</h2>
+            <p class="muted">Setiap entitas memiliki pasangan kunci terpisah untuk pertukaran kunci (KEX) dan tanda tangan digital (Signing). Kunci dibuat secara ephemeral di memori (tidak di-hardcode).</p>
+          </div>
+          <div class="inline-actions">
+            <label class="checkbox-label" title="Khusus demo akademik lokal">
+              <input type="checkbox" id="toggle-reveal-private" />
+              <span>Mode Inspeksi Demo (Tampilkan Skalar Privat)</span>
+            </label>
+            <button id="btn-refresh-keys" class="btn btn-secondary btn-sm">Muat Ulang</button>
+          </div>
+        </div>
+        <div id="keys-grid" class="keys-grid">
+          <div class="placeholder-box">Memuat pasangan kunci ECC...</div>
+        </div>
+      </div>
+
+      <!-- STEP B & C: Two-column Seal & Open -->
+      <div class="split-grid">
+        <!-- STEP B: Sender (Alice) -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Langkah B · Pengirim (Seal: Enkripsi &amp; Tanda Tangan)</h2>
+              <p class="muted">Enkripsi pesan teks atau file dokumen dan bubuhkan tanda tangan digital.</p>
+            </div>
+            <span class="badge badge-info">Encrypt-then-Sign</span>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="seal-sender">Pengirim (Penandatangan)</label>
+              <select id="seal-sender" class="select-input">
+                <option value="alice" selected>Alice (Pengirim)</option>
+                <option value="bob">Bob (Penerima)</option>
+                <option value="eve">Eve (Simulasi Penyerang)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="seal-recipient">Penerima (Target ECDH)</label>
+              <select id="seal-recipient" class="select-input">
+                <option value="bob" selected>Bob (Penerima)</option>
+                <option value="alice">Alice (Pengirim)</option>
+                <option value="eve">Eve (Simulasi Penyerang)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="mode-toggle" role="group" aria-label="Tipe Payload">
+            <button type="button" class="mode-btn active" data-payload-mode="text">Pesan Teks</button>
+            <button type="button" class="mode-btn" data-payload-mode="file">Upload Dokumen / File</button>
+          </div>
+
+          <div id="payload-text-panel">
+            <div class="form-group">
+              <label for="seal-message">Isi Pesan Rahasia (Plaintext)</label>
+              <textarea id="seal-message" rows="4" class="text-input">Kepada Bob, berikut otorisasi transfer anggaran lab Kriptografi sebesar Rp 75.000.000 dengan kode verifikasi ITS-ECC-2026.</textarea>
+            </div>
+            <div class="form-group">
+              <label for="seal-filename">Label Nama Dokumen (Diikat dalam AAD)</label>
+              <input id="seal-filename" type="text" class="text-input" value="otorisasi_anggaran.txt" />
+            </div>
+          </div>
+
+          <div id="payload-file-panel" class="hidden">
+            <div class="form-group">
+              <label for="seal-file-input">Pilih File / Dokumen (maks. 5 MB)</label>
+              <input id="seal-file-input" type="file" class="file-input" />
+              <p class="help-text">Mendukung PDF, TXT, PNG, DOCX, CSV, atau file biner apa pun. Nama file &amp; MIME type diikat ke AAD.</p>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button id="btn-seal-envelope" class="btn btn-primary">Enkripsi &amp; Tanda Tangani (Seal)</button>
+          </div>
+
+          <!-- Seal Telemetry Output -->
+          <div id="seal-result-box" class="result-panel hidden">
+            <div class="result-header">
+              <strong>Inspeksi Parameter Kriptografi Pengiriman</strong>
+              <span id="seal-total-time" class="mono-pill">0.00 ms</span>
+            </div>
+            <div id="seal-inspection-grid" class="kv-grid"></div>
+            <details class="code-details">
+              <summary>Lihat Struktur JSON Envelope Lengkap</summary>
+              <pre id="seal-envelope-json" class="code-block"></pre>
+            </details>
+          </div>
+        </div>
+
+        <!-- STEP C: Recipient (Bob) -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Langkah C · Penerima (Verifikasi &amp; Dekripsi)</h2>
+              <p class="muted">Verifikasi tanda tangan digital sebelum menghitung ulang ECDH &amp; dekripsi AES-GCM.</p>
+            </div>
+            <span id="open-status-badge" class="badge badge-neutral">Menunggu Envelope</span>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="open-verify-sender">Kunci Publik Verifikasi (Pengirim)</label>
+              <select id="open-verify-sender" class="select-input">
+                <option value="alice" selected>Alice (Kunci Publik Sah)</option>
+                <option value="bob">Bob</option>
+                <option value="eve">Eve (Uji Kunci Publik Salah)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="open-decrypt-recipient">Kunci Privat Dekripsi (Penerima)</label>
+              <select id="open-decrypt-recipient" class="select-input">
+                <option value="bob" selected>Bob (Kunci Privat Sah)</option>
+                <option value="alice">Alice</option>
+                <option value="eve">Eve (Uji Kunci Privat Salah)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="open-envelope-textarea">JSON Envelope Diterima (Dapat diedit manual untuk uji tamper)</label>
+            <textarea id="open-envelope-textarea" rows="7" class="text-input mono-textarea" placeholder="Jalankan Langkah B terlebih dahulu untuk menghasilkan envelope terenkripsi &amp; bertanda tangan..."></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button id="btn-open-envelope" class="btn btn-primary" disabled>Verifikasi Signature &amp; Dekripsi (Open)</button>
+            <button id="btn-send-to-tamper" class="btn btn-secondary" disabled>Kirim ke Tamper Lab →</button>
+          </div>
+
+          <!-- Open Result Output -->
+          <div id="open-result-box" class="result-panel hidden">
+            <div class="result-header">
+              <strong>Status Verifikasi Bertahap</strong>
+              <span id="open-total-time" class="mono-pill">0.00 ms</span>
+            </div>
+            <div id="open-stages-list" class="stage-list"></div>
+            <div id="open-shared-match" class="match-callout hidden"></div>
+            <div id="open-plaintext-box" class="plaintext-output hidden"></div>
+            <div id="open-failure-box" class="failure-output hidden"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 2: SIMULASI KEAMANAN & TAMPER LAB                              -->
+    <!-- ================================================================== -->
+    <section id="tab-security" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Pengujian Keamanan Otomatis (7 Skenario Serangan &amp; Kontrol)</h2>
+            <p class="muted">Menguji ketahanan skema terhadap manipulasi ciphertext, tag AES-GCM, metadata AAD, pemalsuan tanda tangan, serta penggunaan kunci publik/privat yang salah.</p>
+          </div>
+          <div class="inline-actions">
+            <button id="btn-run-security" class="btn btn-primary">Jalankan 7 Uji Keamanan</button>
+            <button id="btn-export-sec-json" class="btn btn-secondary btn-sm">Ekspor JSON</button>
+            <button id="btn-export-sec-csv" class="btn btn-secondary btn-sm">Ekspor CSV</button>
+          </div>
+        </div>
+
+        <div id="security-summary-strip" class="summary-strip hidden"></div>
+        <div class="table-wrap">
+          <table class="data-table" id="security-results-table">
+            <thead>
+              <tr>
+                <th>Kode</th>
+                <th>Skenario Pengujian</th>
+                <th>Signature</th>
+                <th>AES-GCM</th>
+                <th>Lapisan Deteksi</th>
+                <th>Waktu</th>
+                <th>Hasil</th>
+              </tr>
+            </thead>
+            <tbody id="security-results-body">
+              <tr>
+                <td colspan="7" class="empty-cell">Klik <strong>Jalankan 7 Uji Keamanan</strong> untuk memulai simulasi otomatis.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Interactive Manual Tamper Playground -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Simulasi Manipulasi Interaktif (Live Tamper Playground)</h2>
+            <p class="muted">Suntikkan mutasi langsung pada envelope aktif untuk melihat bagaimana verifikasi signature dan tag autentikasi menolak paket yang dimodifikasi.</p>
+          </div>
+          <button id="btn-tamper-reset" class="btn btn-ghost btn-sm">Reset ke Envelope Asli</button>
+        </div>
+
+        <div class="tamper-toolbar">
+          <button class="btn btn-danger-outline btn-sm" data-tamper-action="flip-ct">1. Flip 1-Bit Ciphertext</button>
+          <button class="btn btn-danger-outline btn-sm" data-tamper-action="flip-tag">2. Rusak Auth Tag (GCM)</button>
+          <button class="btn btn-danger-outline btn-sm" data-tamper-action="tamper-aad">3. Ubah Nama File (AAD)</button>
+          <button class="btn btn-danger-outline btn-sm" data-tamper-action="forge-sig">4. Palsukan Signature</button>
+          <button class="btn btn-danger-outline btn-sm" data-tamper-action="wrong-pub">5. Verifikasi Kunci Eve</button>
+          <button class="btn btn-danger-outline btn-sm" data-tamper-action="wrong-priv">6. Dekripsi Kunci Eve</button>
+        </div>
+
+        <div id="tamper-live-result" class="tamper-live-box">
+          <p class="muted">Pilih salah satu tombol serangan di atas untuk menyimulasikan manipulasi pada envelope secara langsung.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 3: BENCHMARK PERFORMA & ECC VS RSA                             -->
+    <!-- ================================================================== -->
+    <section id="tab-benchmark" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Benchmark Performa Operasi ECC (P-256 &amp; Curve25519) vs RSA</h2>
+            <p class="muted">Pengukuran waktu eksekusi nyata menggunakan <code>time.perf_counter_ns()</code> dan perbandingan ukuran kunci &amp; tanda tangan pada tingkat keamanan setara (128-bit: ECC-256 ≈ RSA-3072).</p>
+          </div>
+          <div class="inline-actions">
+            <button id="btn-export-bench-json" class="btn btn-secondary btn-sm">Ekspor JSON</button>
+            <button id="btn-export-bench-csv" class="btn btn-secondary btn-sm">Ekspor CSV</button>
+          </div>
+        </div>
+
+        <div class="bench-controls">
+          <div class="form-group">
+            <label for="bench-iterations">Iterasi ECC</label>
+            <input id="bench-iterations" type="number" min="5" max="200" value="30" class="text-input input-sm" />
+          </div>
+          <div class="form-group">
+            <label for="bench-payload">Ukuran Payload</label>
+            <select id="bench-payload" class="select-input">
+              <option value="1024" selected>1 KB (1.024 byte)</option>
+              <option value="16384">16 KB (16.384 byte)</option>
+              <option value="65536">64 KB (65.536 byte)</option>
+            </select>
+          </div>
+          <label class="checkbox-label">
+            <input type="checkbox" id="bench-include-rsa" checked />
+            <span>Sertakan Baseline RSA-2048 &amp; RSA-3072</span>
+          </label>
+          <button id="btn-run-benchmark" class="btn btn-primary">Jalankan Benchmark</button>
+        </div>
+
+        <div id="bench-charts-grid" class="split-grid hidden">
+          <div class="subcard">
+            <h3>Kecepatan Key Generation (Lebih Kecil = Lebih Cepat)</h3>
+            <div id="chart-keygen" class="bar-chart"></div>
+          </div>
+          <div class="subcard">
+            <h3>Operasi Hibrida &amp; Tanda Tangan (Mean ms)</h3>
+            <div id="chart-ops" class="bar-chart"></div>
+          </div>
+        </div>
+
+        <div id="bench-sizes-section" class="subcard hidden">
+          <h3>Perbandingan Ukuran Kunci Publik (DER) &amp; Tanda Tangan</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Algoritma</th>
+                  <th>Tingkat Keamanan</th>
+                  <th>Panjang Kunci</th>
+                  <th>Public Key (DER)</th>
+                  <th>Ukuran Signature</th>
+                </tr>
+              </thead>
+              <tbody id="bench-sizes-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 1rem;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Algoritma</th>
+                <th>Operasi</th>
+                <th>Iterasi</th>
+                <th>Mean (ms)</th>
+                <th>Median (ms)</th>
+                <th>P95 (ms)</th>
+                <th>Throughput (ops/s)</th>
+              </tr>
+            </thead>
+            <tbody id="bench-table-body">
+              <tr>
+                <td colspan="7" class="empty-cell">Klik <strong>Jalankan Benchmark</strong> untuk mengukur performa ECC vs RSA secara langsung.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- TAB 4: MEKANISME KURVA ELIPTIK (EDUKATIF)                          -->
+    <!-- ================================================================== -->
+    <section id="tab-education" class="tab-panel">
+      <div class="split-grid edu-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Visualisasi Interaktif Kurva Eliptik atas Medan Prima F<sub>p</sub></h2>
+              <p class="muted">Simulasi edukatif <code>y² ≡ x³ + ax + b (mod p)</code> untuk menunjukkan bagaimana perkalian skalar <code>Q = d·G</code> membentuk pertukaran kunci ECDH.</p>
+            </div>
+            <span class="badge badge-warn">Toy Curve (Edukatif)</span>
+          </div>
+
+          <div class="edu-controls">
+            <div class="form-group">
+              <label for="edu-alice-d">Skalar Privat Alice (d<sub>A</sub>): <strong id="edu-alice-val">17</strong></label>
+              <input id="edu-alice-d" type="range" min="1" max="45" value="17" />
+            </div>
+            <div class="form-group">
+              <label for="edu-bob-d">Skalar Privat Bob (d<sub>B</sub>): <strong id="edu-bob-val">29</strong></label>
+              <input id="edu-bob-d" type="range" min="1" max="45" value="29" />
+            </div>
+            <button id="btn-run-toy-ecdh" class="btn btn-primary btn-sm">Hitung Ulang ECDH</button>
+          </div>
+
+          <div class="canvas-wrapper">
+            <canvas id="ecc-canvas" width="520" height="390"></canvas>
+            <div class="canvas-legend">
+              <span><i class="dot dot-all"></i> Titik E(F<sub>97</sub>)</span>
+              <span><i class="dot dot-g"></i> Generator G</span>
+              <span><i class="dot dot-a"></i> Q<sub>A</sub> = d<sub>A</sub>·G</span>
+              <span><i class="dot dot-b"></i> Q<sub>B</sub> = d<sub>B</sub>·G</span>
+              <span><i class="dot dot-s"></i> Shared S = d<sub>A</sub>·d<sub>B</sub>·G</span>
+            </div>
+          </div>
+
+          <div id="edu-ecdh-summary" class="match-callout"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Jejak Algoritma Double-and-Add (Q<sub>A</sub> = d<sub>A</sub> · G)</h2>
+              <p class="muted">Komputasi maju bersifat efisien <code>O(log d)</code>, sedangkan membalik <code>d</code> dari <code>(G, Q)</code> adalah masalah sulit <strong>ECDLP</strong>.</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table compact-table">
+              <thead>
+                <tr>
+                  <th>Step</th>
+                  <th>Bit</th>
+                  <th>Operasi Titik &amp; Gradien λ (mod p)</th>
+                  <th>Titik Hasil</th>
+                </tr>
+              </thead>
+              <tbody id="edu-trace-body"></tbody>
+            </table>
+          </div>
+
+          <div class="edu-note">
+            <strong>Mengapa ECC 256-bit setara RSA 3072-bit?</strong>
+            <p>Pada RSA, serangan sub-eksponensial (<em>General Number Field Sieve</em>) dapat mempercepat faktorisasi bilangan besar sehingga butuh 3072 bit untuk keamanan 128-bit. Pada kurva eliptik standar (P-256 / Curve25519), algoritma terbaik yang diketahui (<em>Pollard's Rho</em>) tetap bersifat eksponensial penuh <code>O(√n) ≈ 2¹²⁸</code>, sehingga kunci 256-bit sudah cukup untuk tingkat keamanan 128-bit.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real Domain Parameters & NIST Table -->
+      <div class="split-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Parameter Domain Kurva Standar Aktif</h2>
+              <p class="muted" id="spec-curve-subtitle">Parameter resmi yang dipakai pada operasi kriptografi produksi.</p>
+            </div>
+          </div>
+          <div id="spec-params-grid" class="kv-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Kesetaraan Tingkat Keamanan ECC vs RSA (NIST SP 800-57)</h2>
+              <p class="muted">Perbandingan panjang kunci yang dibutuhkan pada level keamanan kriptografi yang sama.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Security Bits</th>
+                  <th>ECC Key</th>
+                  <th>RSA Key</th>
+                  <th>Rasio</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="nist-comparison-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <div>
+        <strong>CurveSeal · Final Project Kriptografi (ECC)</strong>
+        <span class="sep">|</span>
+        <span id="footer-team-list">Muhammad Fachry Shalahuddin Rusamsi (5027241031) · Prabaswara Febrian Winandika (5027241069) · Gemilang Ananda Lingua (5027241076)</span>
+      </div>
+      <div class="muted">Python FastAPI · cryptography (OpenSSL) · P-256 / Curve25519</div>
+    </div>
+  </footer>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/curve-viz.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
